@@ -5,8 +5,8 @@ import streamlit as st
 st.set_page_config(page_title="Fraud Risk Scoring Console", layout="centered")
 st.title("Fraud Risk Scoring Console")
 
-use_mock = st.sidebar.toggle("Use Mock Mode (without backend)", value=True)
-gateway_url = st.sidebar.text_input("Gateway URL", value="http://localhost:8080")
+use_mock = st.sidebar.toggle("Use Mock Mode (without backend)", value=False)
+gateway_url = st.sidebar.text_input("Gateway URL", value="http://127.0.0.1:8081")
 
 if "idem_key" not in st.session_state:
     st.session_state.idem_key = f"tx-{int(time.time() * 1000)}"
