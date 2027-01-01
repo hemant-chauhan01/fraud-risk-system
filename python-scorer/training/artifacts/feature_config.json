@@ -1,0 +1,10 @@
+{
+  "model_version": "xgb-inr-v1",
+  "features": [
+    "log_amount_inr",
+    "device_age_days",
+    "tx_count_1h",
+    "is_cross_border",
+    "is_high_risk_mcc"
+  ]
+}
