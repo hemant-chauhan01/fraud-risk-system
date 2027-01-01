@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: fraud-python-scorer
+    runtime: docker
+    rootDir: python-scorer
+    healthCheckPath: /health
