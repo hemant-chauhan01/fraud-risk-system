@@ -5,11 +5,23 @@ import streamlit as st
 st.set_page_config(page_title="Fraud Risk Scoring Console", layout="centered")
 st.title("Fraud Risk Scoring Console")
 
-use_mock = st.sidebar.toggle("Use Mock Mode (without backend)", value=False)
-gateway_url = st.sidebar.text_input("Gateway URL", value="http://127.0.0.1:8081")
+RENDER_SCORER_URL = "https://fraud-risk-system-50s3.onrender.com"
+BLACKLISTED_RECEIVERS = {"scam@okaxis", "fraud999@ybl", "xyz999"}
+
+mode = st.sidebar.selectbox(
+    "Scoring Backend",
+    ["Live Cloud XGBoost (Render)", "Local Java Gateway (8081)"],
+    index=0,
+)
+backend_url = st.sidebar.text_input(
+    "Backend Base URL",
+    value=RENDER_SCORER_URL if mode.startswith("Live") else "http://127.0.0.1:8081",
+)
 
 if "idem_key" not in st.session_state:
     st.session_state.idem_key = f"tx-{int(time.time() * 1000)}"
+if "idem_cache" not in st.session_state:
+    st.session_state.idem_cache = {}
 if "history" not in st.session_state:
     st.session_state.history = []
 
@@ -27,54 +39,60 @@ with col2:
     device_age_days = st.number_input("Device Age (days)", min_value=0, value=120)
     tx_count_1h = st.number_input("Transactions in Last 1h", min_value=0, value=1)
 
+
 def evaluate(key: str):
-    payload = {
-        "userId": user_id,
-        "receiverId": receiver_id,
-        "amount": amount,
-        "merchantCategory": merchant_category,
-        "country": country,
-        "deviceAgeDays": int(device_age_days),
-        "txCount1h": int(tx_count_1h),
-    }
     started = time.perf_counter()
+    if key in st.session_state.idem_cache:
+        cached = dict(st.session_state.idem_cache[key])
+        cached["latency_ms"] = max(1, round((time.perf_counter() - started) * 1000))
+        st.session_state.history.insert(0, cached)
+        return
 
-    if use_mock:
-        reasons = []
-        score = 0.08
-        if receiver_id.strip().lower() in {"scam@okaxis", "fraud999@ybl", "xyz999"}:
-            reasons.append("blacklisted_receiver")
-            score = 0.99
+    base = backend_url.rstrip("/")
+    if mode.startswith("Live"):
+        if receiver_id.strip().lower() in BLACKLISTED_RECEIVERS:
+            risk_score = 0.99
+            decision = "BLOCK"
+            reasons = ["blacklisted_receiver"]
+            version = "blacklist-v1"
         else:
-            if merchant_category in {"crypto", "gambling", "wire_transfer"}:
-                reasons.append("high_risk_mcc")
-                score += 0.32
-            if country != "IN":
-                reasons.append("cross_border")
-                score += 0.28
-            if tx_count_1h >= 5:
-                reasons.append("high_velocity_1h")
-                score += 0.25
-            if device_age_days < 7:
-                reasons.append("new_device")
-                score += 0.22
-            if amount >= 25000:
-                reasons.append("high_amount_inr")
-                score += 0.18
-
-        risk_score = round(min(0.99, score), 4)
-        decision = (
-            "BLOCK"
-            if risk_score >= 0.75
-            else ("REVIEW" if risk_score >= 0.40 else "APPROVE")
-        )
-        version = "mock-ui-v1"
+            try:
+                resp = requests.post(
+                    f"{base}/score",
+                    json={
+                        "amount": amount,
+                        "merchant_category": merchant_category,
+                        "country": country,
+                        "device_age_days": int(device_age_days),
+                        "tx_count_1h": int(tx_count_1h),
+                    },
+                    timeout=30,
+                )
+                resp.raise_for_status()
+                data = resp.json()
+                risk_score = data["risk_score"]
+                decision = data["decision"]
+                reasons = data.get("reasons", [])
+                version = data.get("model_version", "xgb-inr-v1")
+            except requests.RequestException:
+                risk_score = 0.5
+                decision = "REVIEW"
+                reasons = ["scorer_timeout_fallback"]
+                version = "fallback"
     else:
         resp = requests.post(
-            f"{gateway_url.rstrip('/')}/api/v1/transactions",
-            json=payload,
+            f"{base}/api/v1/transactions",
+            json={
+                "userId": user_id,
+                "receiverId": receiver_id,
+                "amount": amount,
+                "merchantCategory": merchant_category,
+                "country": country,
+                "deviceAgeDays": int(device_age_days),
+                "txCount1h": int(tx_count_1h),
+            },
             headers={"Idempotency-Key": key},
-            timeout=3,
+            timeout=5,
         )
         resp.raise_for_status()
         data = resp.json()
@@ -93,7 +111,9 @@ def evaluate(key: str):
         "model_version": version,
         "latency_ms": latency_ms,
     }
+    st.session_state.idem_cache[key] = row
     st.session_state.history.insert(0, row)
+
 
 btn1, btn2 = st.columns(2)
 with btn1:
