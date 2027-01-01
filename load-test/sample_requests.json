@@ -1,0 +1,29 @@
+[
+  {
+    "userId": "ABC123",
+    "receiverId": "shop123@okaxis",
+    "amount": 500,
+    "merchantCategory": "groceries",
+    "country": "IN",
+    "deviceAgeDays": 300,
+    "txCount1h": 1
+  },
+  {
+    "userId": "ABC123",
+    "receiverId": "scam@okaxis",
+    "amount": 15000,
+    "merchantCategory": "p2p_transfer",
+    "country": "IN",
+    "deviceAgeDays": 45,
+    "txCount1h": 2
+  },
+  {
+    "userId": "ABC123",
+    "receiverId": "wallet99@okicici",
+    "amount": 45000,
+    "merchantCategory": "crypto",
+    "country": "US",
+    "deviceAgeDays": 2,
+    "txCount1h": 7
+  }
+]
